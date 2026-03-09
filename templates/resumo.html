@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resumo {{ ano }} — Gestao Politran</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <style>
+        /* Flash messages */
+        .flash-wrap { position:fixed; top:76px; right:24px; z-index:999; display:flex; flex-direction:column; gap:10px; max-width:380px; }
+        .flash-msg {
+            padding:14px 20px; border-radius:var(--raio); font-size:0.9rem; font-weight:600;
+            box-shadow:var(--sombra-3); display:flex; align-items:center; justify-content:space-between; gap:16px;
+            animation: slideIn .25s ease;
+        }
+        @keyframes slideIn { from{opacity:0;transform:translateX(20px)} to{opacity:1;transform:none} }
+        .flash-msg.sucesso { background:var(--verde); color:white; }
+        .flash-msg.info    { background:var(--laranja); color:white; }
+        .flash-close { background:none; border:none; color:inherit; font-size:1.1rem; cursor:pointer; opacity:.8; padding:0; line-height:1; }
+        .flash-close:hover { opacity:1; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <a href="/" class="brand">Gestao <span>Politran</span></a>
+    <div class="nav-links">
+        <a href="/"             class="nav-link">Lancamentos</a>
+        <a href="/gastos_fixos" class="nav-link">Gastos Fixos</a>
+        <a href="/blocos"       class="nav-link">Blocos</a>
+        <a href="/resumo"       class="nav-link active">Resumo Anual</a>
+    </div>
+    <div class="nav-right">
+        <span class="nav-email">{{ session.get('user_email','') }}</span>
+        <a href="/logout" class="btn-logout">Sair</a>
+    </div>
+</nav>
+
+<div class="container">
+
+    <!-- Navegacao de ano -->
+    <div class="mes-nav" style="margin-bottom:28px;">
+        <a href="/resumo/{{ ano_anterior }}" class="btn btn-ghost btn-sm">&larr; {{ ano_anterior }}</a>
+        <h1 class="mes-titulo">Resumo de <span style="color:var(--laranja);">{{ ano }}</span></h1>
+        <a href="/resumo/{{ ano_proximo }}"  class="btn btn-ghost btn-sm">{{ ano_proximo }} &rarr;</a>
+    </div>
+
+    <!-- Total do ano -->
+    <div class="stats-grid" style="margin-bottom:28px;">
+        <div class="stat-card laranja">
+            <p class="stat-label">Total Gasto no Ano</p>
+            <p class="stat-valor">R$ {{ "%.2f"|format(total_ano) }}</p>
+        </div>
+        <div class="stat-card verde">
+            <p class="stat-label">Media Mensal</p>
+            {% set meses_com_dados = meses | selectattr('tem_dados') | list %}
+            <p class="stat-valor">R$ {{ "%.2f"|format(total_ano / (meses_com_dados|length) if meses_com_dados else 0) }}</p>
+        </div>
+        <div class="stat-card cinza">
+            <p class="stat-label">Meses com Lancamentos</p>
+            <p class="stat-valor">{{ meses_com_dados|length }} / 12</p>
+        </div>
+    </div>
+
+    <!-- Grafico de linha mensal -->
+    <div class="card" style="margin-bottom:28px;">
+        <div class="card-header">
+            <span class="card-title">Evolucao Mensal — {{ ano }}</span>
+        </div>
+        <div class="card-body" style="height:300px; position:relative;">
+            <canvas id="grafico-anual"></canvas>
+        </div>
+    </div>
+
+    <!-- Tabela mensal -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Detalhe por Mes</span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Mes</th>
+                        <th>Total Gasto</th>
+                        <th>Pago</th>
+                        <th>Pendente</th>
+                        <th>Lancamentos</th>
+                        <th>Acoes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for m in meses %}
+                <tr style="{% if not m.tem_dados %}opacity:0.4;{% endif %}">
+                    <td>
+                        <span style="font-family:var(--fonte-disp); font-weight:700; font-size:1.05rem;">
+                            {{ m.mes_nome }}
+                        </span>
+                    </td>
+                    <td>
+                        <span style="font-family:var(--fonte-disp); font-size:1.1rem; font-weight:800; color:var(--laranja);">
+                            R$ {{ "%.2f"|format(m.total) }}
+                        </span>
+                    </td>
+                    <td style="color:var(--verde); font-weight:700;">
+                        R$ {{ "%.2f"|format(m.pago) }}
+                    </td>
+                    <td style="color:var(--cinza-5); font-weight:600;">
+                        R$ {{ "%.2f"|format(m.pendente) }}
+                    </td>
+                    <td>
+                        {% if m.tem_dados %}
+                        <span class="tag tag-cat">{{ m.qtd }} lancamentos</span>
+                        {% else %}
+                        <span style="color:var(--cinza-3); font-size:0.85rem;">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="/?mes={{ m.mes_str }}" class="btn btn-ghost btn-sm">Ver Mes</a>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr style="background:var(--cinza-1); font-weight:700;">
+                        <td style="padding:16px 20px; font-family:var(--fonte-disp); font-size:1rem; text-transform:uppercase; letter-spacing:.05em;">Total</td>
+                        <td style="padding:16px 20px; font-family:var(--fonte-disp); font-size:1.2rem; font-weight:800; color:var(--laranja);">R$ {{ "%.2f"|format(total_ano) }}</td>
+                        <td style="padding:16px 20px; color:var(--verde); font-weight:700;">R$ {{ "%.2f"|format(meses|sum(attribute='pago')) }}</td>
+                        <td style="padding:16px 20px; color:var(--cinza-5);">R$ {{ "%.2f"|format(meses|sum(attribute='pendente')) }}</td>
+                        <td style="padding:16px 20px;">{{ meses|sum(attribute='qtd') }} total</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- Flash messages -->
+{% with msgs = get_flashed_messages(with_categories=true) %}
+{% if msgs %}
+<div class="flash-wrap" id="flash-wrap">
+    {% for cat, msg in msgs %}
+    <div class="flash-msg {{ cat }}">
+        <span>{{ msg }}</span>
+        <button class="flash-close" onclick="this.parentElement.remove()">&#x2715;</button>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+
+<script>
+    const meses = [
+        {% for m in meses %}
+        { nome:"{{ m.mes_nome[:3] }}", total:{{ m.total }}, pago:{{ m.pago }}, pendente:{{ m.pendente }} }{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+
+    const ctx = document.getElementById('grafico-anual');
+    if (ctx) {
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: meses.map(m => m.nome),
+                datasets: [
+                    {
+                        label: 'Pago',
+                        data: meses.map(m => m.pago),
+                        backgroundColor: '#1D7A45',
+                        borderRadius: 6,
+                        order: 2,
+                    },
+                    {
+                        label: 'Pendente',
+                        data: meses.map(m => m.pendente),
+                        backgroundColor: '#FDDDD0',
+                        borderRadius: 6,
+                        order: 2,
+                    },
+                    {
+                        label: 'Total',
+                        data: meses.map(m => m.total),
+                        type: 'line',
+                        borderColor: '#E8500A',
+                        backgroundColor: 'rgba(232,80,10,0.08)',
+                        borderWidth: 2.5,
+                        pointBackgroundColor: '#E8500A',
+                        pointRadius: 5,
+                        fill: true,
+                        tension: 0.35,
+                        order: 1,
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { font: { size:12, weight:'600', family:'Barlow' }, padding:14, usePointStyle:true }
+                    },
+                    tooltip: {
+                        callbacks: { label: ctx => ` R$ ${ctx.parsed.y.toFixed(2).replace('.',',')}` }
+                    }
+                },
+                scales: {
+                    x: { grid: { display:false }, ticks: { font:{size:12, weight:'600'} } },
+                    y: { grid: { color:'#F0EFED' }, ticks: { callback: v => 'R$ '+v, font:{size:11} }, stacked: false }
+                }
+            }
+        });
+
+        // Auto-dismiss flash messages
+        setTimeout(() => {
+            const wrap = document.getElementById('flash-wrap');
+            if (wrap) wrap.style.opacity = '0';
+            setTimeout(() => { if (wrap) wrap.remove(); }, 400);
+        }, 4000);
+    }
+</script>
+
+</body>
+</html>

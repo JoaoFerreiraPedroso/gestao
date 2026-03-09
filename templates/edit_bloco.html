@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Editar Bloco — Gestao Politran</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="navbar">
+    <a href="/" class="brand">Gestao <span>Politran</span></a>
+    <div class="nav-links">
+        <a href="/"             class="nav-link">Lancamentos</a>
+        <a href="/gastos_fixos" class="nav-link">Gastos Fixos</a>
+        <a href="/blocos"       class="nav-link active">Blocos</a>
+        <a href="/resumo"       class="nav-link">Resumo Anual</a>
+    </div>
+    <div class="nav-right">
+        <span class="nav-email">{{ session.get('user_email','') }}</span>
+        <a href="/logout" class="btn-logout">Sair</a>
+    </div>
+</nav>
+<div class="container" style="max-width:680px;">
+
+    <a href="/blocos" class="btn btn-ghost btn-sm" style="margin-bottom:24px;">&larr; Voltar para Blocos</a>
+
+    <div class="secao">
+        <h1 class="secao-titulo">Editar Bloco</h1>
+        <form action="/blocos/edit/{{ bloco.id }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group" style="margin-bottom:20px;">
+                <label class="form-label">Nome do Bloco</label>
+                <input class="form-input" type="text" name="nome" value="{{ bloco.nome }}" required>
+            </div>
+            <div class="form-group" style="margin-bottom:20px;">
+                <label class="form-label">Descricao (opcional)</label>
+                <input class="form-input" type="text" name="descricao" value="{{ bloco.descricao or '' }}">
+            </div>
+            <div class="form-group" style="margin-bottom:28px;">
+                <label class="form-label">Cor</label>
+                <div class="cores-grid">
+                    {% for cor in cores %}
+                    <label class="cor-opcao">
+                        <input type="radio" name="cor" value="{{ cor.hex }}" {% if bloco.cor == cor.hex %}checked{% endif %}>
+                        <span class="cor-dot" style="background:{{ cor.hex }};"></span>
+                        {{ cor.nome }}
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-laranja btn-lg">Salvar Alteracoes</button>
+                <a href="/blocos" class="btn btn-ghost btn-lg">Cancelar</a>
+            </div>
+        </form>
+    </div>
+</div>
+</body>
+</html>

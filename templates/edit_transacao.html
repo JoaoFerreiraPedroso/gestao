@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Editar Lancamento — Gestao Politran</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="navbar">
+    <a href="/" class="brand">Gestao <span>Politran</span></a>
+    <div class="nav-links">
+        <a href="/"             class="nav-link active">Lancamentos</a>
+        <a href="/gastos_fixos" class="nav-link">Gastos Fixos</a>
+        <a href="/blocos"       class="nav-link">Blocos</a>
+        <a href="/resumo"       class="nav-link">Resumo Anual</a>
+    </div>
+    <div class="nav-right">
+        <span class="nav-email">{{ session.get('user_email','') }}</span>
+        <a href="/logout" class="btn-logout">Sair</a>
+    </div>
+</nav>
+<div class="container" style="max-width:680px;">
+
+    <a href="/?mes={{ gasto.mes_referencia }}" class="btn btn-ghost btn-sm" style="margin-bottom:24px;">&larr; Voltar para {{ mes_nome }}</a>
+
+    <div class="secao">
+        <h1 class="secao-titulo">Editar Lancamento</h1>
+        <form action="/edit_transacao/{{ gasto.id }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mes_referencia" value="{{ gasto.mes_referencia }}">
+            <div class="form-group" style="margin-bottom:20px;">
+                <label class="form-label">Descricao</label>
+                <input class="form-input" type="text" name="descricao" value="{{ gasto.descricao }}" required>
+            </div>
+            <div class="form-grid-2" style="margin-bottom:20px;">
+                <div class="form-group">
+                    <label class="form-label">Valor R$</label>
+                    <input class="form-input" type="number" name="valor" step="0.01" min="0.01" value="{{ gasto.valor }}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Dia do Pagamento</label>
+                    <input class="form-input" type="number" name="dia_pagamento" min="1" max="31" value="{{ dia_pagamento }}" required>
+                    <span class="form-hint">Dia do mes (1 a 31)</span>
+                </div>
+            </div>
+            <div class="form-grid-2" style="margin-bottom:28px;">
+                <div class="form-group">
+                    <label class="form-label">Categoria</label>
+                    <select class="form-select" name="categoria" required>
+                        {% for cat in ['Alimentacao','Moradia','Saude','Transporte','Lazer','Educacao','Despesa Fixa','Outros'] %}
+                        <option value="{{ cat }}" {% if gasto.categoria == cat %}selected{% endif %}>{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Bloco</label>
+                    <select class="form-select" name="bloco_id" required>
+                        {% for b in blocos %}
+                        <option value="{{ b.id }}" {% if gasto.bloco_id == b.id %}selected{% endif %}>{{ b.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:28px;">
+                <label class="form-label">Observacao (opcional)</label>
+                <input class="form-input" type="text" name="observacao"
+                       value="{{ gasto.observacao or '' }}"
+                       placeholder="Ex: Parcela 2 de 6, reembolso pendente...">
+                <span class="form-hint">Anotacao livre — nao afeta calculos</span>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-laranja btn-lg">Salvar Alteracoes</button>
+                <a href="/?mes={{ gasto.mes_referencia }}" class="btn btn-ghost btn-lg">Cancelar</a>
+            </div>
+        </form>
+    </div>
+</div>
+</body>
+</html>

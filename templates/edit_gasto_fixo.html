@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Editar Gasto Fixo — Gestao Politran</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="navbar">
+    <a href="/" class="brand">Gestao <span>Politran</span></a>
+    <div class="nav-links">
+        <a href="/"             class="nav-link">Lancamentos</a>
+        <a href="/gastos_fixos" class="nav-link active">Gastos Fixos</a>
+        <a href="/blocos"       class="nav-link">Blocos</a>
+        <a href="/resumo"       class="nav-link">Resumo Anual</a>
+    </div>
+    <div class="nav-right">
+        <span class="nav-email">{{ session.get('user_email','') }}</span>
+        <a href="/logout" class="btn-logout">Sair</a>
+    </div>
+</nav>
+<div class="container" style="max-width:680px;">
+
+    <a href="/gastos_fixos" class="btn btn-ghost btn-sm" style="margin-bottom:24px;">&larr; Voltar para Gastos Fixos</a>
+
+    <div class="secao">
+        <h1 class="secao-titulo">Editar Gasto Fixo</h1>
+        <form action="/gastos_fixos/edit/{{ fixo.id }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group" style="margin-bottom:20px;">
+                <label class="form-label">Nome do gasto</label>
+                <input class="form-input" type="text" name="nome" value="{{ fixo.nome }}" required>
+            </div>
+            <div class="form-grid-2" style="margin-bottom:20px;">
+                <div class="form-group">
+                    <label class="form-label">Valor R$</label>
+                    <input class="form-input" type="number" name="valor_padrao" step="0.01" min="0.01" value="{{ fixo.valor_padrao }}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Dia de Vencimento</label>
+                    <input class="form-input" type="number" name="dia_vencimento" min="1" max="31" value="{{ fixo.dia_vencimento }}" required>
+                </div>
+            </div>
+            <div class="form-grid-2" style="margin-bottom:28px;">
+                <div class="form-group">
+                    <label class="form-label">Categoria</label>
+                    <select class="form-select" name="categoria" required>
+                        {% for cat in ['Moradia','Saude','Alimentacao','Transporte','Lazer','Educacao','Despesa Fixa','Outros'] %}
+                        <option value="{{ cat }}" {% if fixo.categoria == cat %}selected{% endif %}>{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Bloco</label>
+                    <select class="form-select" name="bloco_id" required>
+                        {% for b in blocos %}
+                        <option value="{{ b.id }}" {% if fixo.bloco_id == b.id %}selected{% endif %}>{{ b.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-laranja btn-lg">Salvar Alteracoes</button>
+                <a href="/gastos_fixos" class="btn btn-ghost btn-lg">Cancelar</a>
+            </div>
+        </form>
+    </div>
+</div>
+</body>
+</html>

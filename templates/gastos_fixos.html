@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gastos Fixos — Gestao Politran</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        /* Flash messages */
+        .flash-wrap { position:fixed; top:76px; right:24px; z-index:999; display:flex; flex-direction:column; gap:10px; max-width:380px; }
+        .flash-msg {
+            padding:14px 20px; border-radius:var(--raio); font-size:0.9rem; font-weight:600;
+            box-shadow:var(--sombra-3); display:flex; align-items:center; justify-content:space-between; gap:16px;
+            animation: slideIn .25s ease;
+        }
+        @keyframes slideIn { from{opacity:0;transform:translateX(20px)} to{opacity:1;transform:none} }
+        .flash-msg.sucesso { background:var(--verde); color:white; }
+        .flash-msg.info    { background:var(--laranja); color:white; }
+        .flash-close { background:none; border:none; color:inherit; font-size:1.1rem; cursor:pointer; opacity:.8; padding:0; line-height:1; }
+        .flash-close:hover { opacity:1; }
+    </style>
+</head>
+<body>
+<nav class="navbar">
+    <a href="/" class="brand">Gestao <span>Politran</span></a>
+    <div class="nav-links">
+        <a href="/"             class="nav-link">Lancamentos</a>
+        <a href="/gastos_fixos" class="nav-link active">Gastos Fixos</a>
+        <a href="/blocos"       class="nav-link">Blocos</a>
+        <a href="/resumo"       class="nav-link">Resumo Anual</a>
+    </div>
+    <div class="nav-right">
+        <span class="nav-email">{{ session.get('user_email','') }}</span>
+        <a href="/logout" class="btn-logout">Sair</a>
+    </div>
+</nav>
+
+<div class="container">
+
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Gastos <span>Fixos</span></h1>
+            <p class="page-subtitle">Contas recorrentes carregadas automaticamente todo mes</p>
+        </div>
+    </div>
+
+    {% if not blocos %}
+    <div class="alert alert-erro" style="margin-bottom:24px;">
+        Voce precisa criar pelo menos um bloco antes de cadastrar gastos fixos.
+        <a href="/blocos" style="font-weight:700; text-decoration:underline; color:inherit;">Criar blocos agora</a>
+    </div>
+    {% endif %}
+
+    <!-- Formulario -->
+    <div class="secao">
+        <h2 class="secao-titulo">Cadastrar Novo Gasto Fixo</h2>
+        <form action="/gastos_fixos/add" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group" style="margin-bottom:20px;">
+                <label class="form-label">Nome do gasto</label>
+                <input class="form-input" type="text" name="nome" placeholder="Ex: Aluguel, Netflix, Plano de Saude..." required>
+            </div>
+            <div class="form-grid-2" style="margin-bottom:20px;">
+                <div class="form-group">
+                    <label class="form-label">Valor R$</label>
+                    <input class="form-input" type="number" name="valor_padrao" step="0.01" min="0.01" placeholder="Ex: 500,00" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Dia de Vencimento</label>
+                    <input class="form-input" type="number" name="dia_vencimento" min="1" max="31" placeholder="Ex: 10" required>
+                    <span class="form-hint">Dia do mes em que vence (1 a 31)</span>
+                </div>
+            </div>
+            <div class="form-grid-2" style="margin-bottom:24px;">
+                <div class="form-group">
+                    <label class="form-label">Categoria</label>
+                    <select class="form-select" name="categoria" required>
+                        <option value="" disabled selected>Selecione...</option>
+                        <option value="Moradia">Moradia</option>
+                        <option value="Saude">Saude</option>
+                        <option value="Alimentacao">Alimentacao</option>
+                        <option value="Transporte">Transporte</option>
+                        <option value="Lazer">Lazer</option>
+                        <option value="Educacao">Educacao</option>
+                        <option value="Despesa Fixa">Despesa Fixa</option>
+                        <option value="Outros">Outros</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Bloco</label>
+                    <select class="form-select" name="bloco_id" required {% if not blocos %}disabled{% endif %}>
+                        <option value="" disabled selected>Selecione o bloco...</option>
+                        {% for b in blocos %}
+                        <option value="{{ b.id }}">{{ b.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-laranja" {% if not blocos %}disabled style="opacity:.5;"{% endif %}>
+                Salvar Gasto Fixo
+            </button>
+        </form>
+    </div>
+
+    <!-- Lista -->
+    <div class="page-header" style="margin-top:8px;">
+        <h2 class="page-title" style="font-size:1.3rem;">
+            Cadastrados
+            {% if fixos %}
+            <span style="font-size:1rem; color:var(--cinza-4); font-weight:400; text-transform:none;">{{ fixos|length }} registros</span>
+            {% endif %}
+        </h2>
+    </div>
+
+    {% if fixos %}
+    <div class="lista-cards">
+        {% for fixo in fixos %}
+        <div class="item-card {% if not fixo.ativo %}inativo{% endif %}">
+            <div class="item-accent" style="background:{{ fixo.bloco_cor }};"></div>
+            <div class="item-info">
+                <p class="item-nome">{{ fixo.nome }}</p>
+                <div class="item-meta">
+                    <span class="tag tag-cat">{{ fixo.categoria }}</span>
+                    <span>Vence dia {{ fixo.dia_vencimento }}</span>
+                    <span style="display:inline-flex; align-items:center; gap:5px;">
+                        <span style="width:8px; height:8px; border-radius:50%; background:{{ fixo.bloco_cor }}; display:inline-block;"></span>
+                        {{ fixo.bloco_nome }}
+                    </span>
+                    {% if not fixo.ativo %}
+                    <span class="tag" style="background:var(--cinza-1); color:var(--cinza-4); border-color:var(--cinza-3);">Desativado</span>
+                    {% endif %}
+                </div>
+            </div>
+            <p class="item-valor">R$ {{ "%.2f"|format(fixo.valor_padrao) }}</p>
+            <div class="item-acoes">
+                <a href="/gastos_fixos/edit/{{ fixo.id }}" class="btn btn-ghost btn-sm">Editar</a>
+                <form action="/gastos_fixos/toggle/{{ fixo.id }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline btn-sm">
+                        {% if fixo.ativo %}Desativar{% else %}Ativar{% endif %}
+                    </button>
+                </form>
+                <form action="/gastos_fixos/delete/{{ fixo.id }}" method="POST"
+                      onsubmit="return confirm('Remover este gasto fixo?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-verm btn-sm">Remover</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="card">
+        <div class="estado-vazio">
+            <div class="estado-vazio-icon">&#9776;</div>
+            <h3>Nenhum gasto fixo cadastrado</h3>
+            <p>Use o formulario acima para adicionar suas contas mensais.</p>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<!-- Flash messages -->
+{% with msgs = get_flashed_messages(with_categories=true) %}
+{% if msgs %}
+<div class="flash-wrap" id="flash-wrap">
+    {% for cat, msg in msgs %}
+    <div class="flash-msg {{ cat }}">
+        <span>{{ msg }}</span>
+        <button class="flash-close" onclick="this.parentElement.remove()">&#x2715;</button>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+
+<script>
+    // Auto-dismiss flash messages
+    setTimeout(() => {
+        const wrap = document.getElementById('flash-wrap');
+        if (wrap) wrap.style.opacity = '0';
+        setTimeout(() => { if (wrap) wrap.remove(); }, 400);
+    }, 4000);
+</script>
+
+</body>
+</html>

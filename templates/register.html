@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Criar Conta — Gestao Politran</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="auth-body">
+
+<div style="width:100%; max-width:460px;">
+
+    <div style="text-align:center; margin-bottom:32px;">
+        <p class="auth-logo">Gestao <span>Politran</span></p>
+        <p class="auth-subtitle">Sistema de Gestao Financeira</p>
+    </div>
+
+    <div class="auth-box">
+        <h1 class="auth-title">Criar nova conta</h1>
+
+        {% if erro %}
+        <div class="alert alert-erro">{{ erro }}</div>
+        {% endif %}
+        {% if sucesso %}
+        <div class="alert alert-sucesso">{{ sucesso }}</div>
+        {% endif %}
+
+        <form action="/register" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group" style="margin-bottom:20px;">
+                <label class="form-label">E-mail</label>
+                <input class="form-input" type="email" name="email" placeholder="seu@email.com" required autofocus>
+            </div>
+            <div class="form-group" style="margin-bottom:28px;">
+                <label class="form-label">Senha</label>
+                <input class="form-input" type="password" name="senha" placeholder="Minimo 6 caracteres" required>
+            </div>
+            <div class="form-group" style="margin-bottom:28px;">
+                <label class="form-label">Confirmar Senha</label>
+                <input class="form-input" type="password" name="confirma_senha" placeholder="Repita a senha" required>
+            </div>
+            <button type="submit" class="btn btn-laranja btn-lg" style="width:100%;">Criar Conta</button>
+        </form>
+
+        <hr class="divider">
+        <p style="text-align:center; font-size:0.9rem; color:var(--cinza-4);">
+            Ja tem conta?
+            <a href="/login" style="color:var(--laranja); font-weight:700;">Entrar</a>
+        </p>
+    </div>
+</div>
+
+</body>
+</html>

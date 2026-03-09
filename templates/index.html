@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ mes_atual_nome }} — Gestao Politran</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <style>
+        /* Flash messages */
+        .flash-wrap { position:fixed; top:76px; right:24px; z-index:999; display:flex; flex-direction:column; gap:10px; max-width:380px; }
+        .flash-msg {
+            padding:14px 20px; border-radius:var(--raio); font-size:0.9rem; font-weight:600;
+            box-shadow:var(--sombra-3); display:flex; align-items:center; justify-content:space-between; gap:16px;
+            animation: slideIn .25s ease;
+        }
+        @keyframes slideIn { from{opacity:0;transform:translateX(20px)} to{opacity:1;transform:none} }
+        .flash-msg.sucesso { background:var(--verde); color:white; }
+        .flash-msg.info    { background:var(--laranja); color:white; }
+        .flash-close { background:none; border:none; color:inherit; font-size:1.1rem; cursor:pointer; opacity:.8; padding:0; line-height:1; }
+        .flash-close:hover { opacity:1; }
+
+        /* Sortable table */
+        .sortable { cursor:pointer; user-select:none; }
+        .sortable:hover { color:var(--laranja); }
+        .sort-icon { font-size:0.65rem; margin-left:4px; opacity:0.5; }
+        .sortable.asc  .sort-icon::after { content:" ▲"; opacity:1; }
+        .sortable.desc .sort-icon::after { content:" ▼"; opacity:1; }
+        .sortable .sort-icon::after      { content:" ▲▼"; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <a href="/" class="brand">Gestao <span>Politran</span></a>
+    <div class="nav-links">
+        <a href="/"             class="nav-link active">Lancamentos</a>
+        <a href="/gastos_fixos" class="nav-link">Gastos Fixos</a>
+        <a href="/blocos"       class="nav-link">Blocos</a>
+        <a href="/resumo"       class="nav-link">Resumo Anual</a>
+    </div>
+    <div class="nav-right">
+        <span class="nav-email">{{ session.get('user_email','') }}</span>
+        <a href="/logout" class="btn-logout">Sair</a>
+    </div>
+</nav>
+
+<!-- Flash messages -->
+{% with msgs = get_flashed_messages(with_categories=true) %}
+{% if msgs %}
+<div class="flash-wrap" id="flash-wrap">
+    {% for cat, msg in msgs %}
+    <div class="flash-msg {{ cat }}">
+        <span>{{ msg }}</span>
+        <button class="flash-close" onclick="this.parentElement.remove()">&#x2715;</button>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+<div class="container">
+
+    <div class="mes-nav">
+        <a href="/?mes={{ mes_anterior }}" class="btn btn-ghost btn-sm">&larr; Mes Anterior</a>
+        <h1 class="mes-titulo">{{ mes_atual_nome }}</h1>
+        <a href="/?mes={{ mes_proximo }}"  class="btn btn-ghost btn-sm">Proximo Mes &rarr;</a>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card laranja">
+            <p class="stat-label">Total do Mes</p>
+            <p class="stat-valor">R$ {{ "%.2f"|format(total_mes) }}</p>
+        </div>
+        <div class="stat-card verde">
+            <p class="stat-label">Total Pago</p>
+            <p class="stat-valor">R$ {{ "%.2f"|format(total_pago) }}</p>
+        </div>
+        <div class="stat-card cinza">
+            <p class="stat-label">Pendente</p>
+            <p class="stat-valor">R$ {{ "%.2f"|format(total_pendente) }}</p>
+        </div>
+    </div>
+
+    {% if blocos and total_mes > 0 %}
+    <div class="graficos-grid">
+        <div class="card">
+            <div class="card-header"><span class="card-title">Distribuicao por Bloco</span></div>
+            <div class="card-body" style="height:260px;position:relative;">
+                <canvas id="grafico-blocos"></canvas>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><span class="card-title">Pago vs Pendente</span></div>
+            <div class="card-body" style="height:260px;position:relative;">
+                <canvas id="grafico-status"></canvas>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px;">
+        <h2 style="font-family:var(--fonte-disp);font-size:1.3rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;">
+            Lancamentos &mdash; <span style="color:var(--laranja);">{{ qtd_lancamentos }} registros</span>
+        </h2>
+        <form action="/carregar_fixos" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mes" value="{{ mes_atual }}">
+            <button type="submit" class="btn btn-outline">Carregar Gastos Fixos</button>
+        </form>
+    </div>
+
+    {% if not blocos %}
+    <div class="alert alert-info">
+        Voce ainda nao tem blocos.
+        <a href="/blocos" style="font-weight:700;text-decoration:underline;">Crie seus blocos</a>
+        para comecar a lancar os gastos.
+    </div>
+    {% endif %}
+
+    <div style="display:flex;flex-direction:column;gap:16px;">
+    {% for bloco in blocos %}
+    <div class="bloco-card" id="bloco-card-{{ bloco.id }}">
+
+        <div class="bloco-header" onclick="toggleBloco({{ bloco.id }})">
+            <div class="bloco-accent" style="background:{{ bloco.cor }};"></div>
+            <div class="bloco-info">
+                <p class="bloco-nome">{{ bloco.nome }}</p>
+                {% if bloco.descricao %}<p class="bloco-desc">{{ bloco.descricao }}</p>{% endif %}
+            </div>
+            <div class="bloco-metrics">
+                <div class="bloco-metric">
+                    <p class="bloco-metric-label">Total</p>
+                    <p class="bloco-metric-val" style="color:{{ bloco.cor }};">R$ {{ "%.2f"|format(bloco.total) }}</p>
+                </div>
+                <div class="bloco-metric">
+                    <p class="bloco-metric-label">Pago</p>
+                    <p class="bloco-metric-val" style="color:var(--verde);">R$ {{ "%.2f"|format(bloco.total_pago) }}</p>
+                </div>
+                <div class="bloco-metric">
+                    <p class="bloco-metric-label">Pendente</p>
+                    <p class="bloco-metric-val" style="color:var(--cinza-5);">R$ {{ "%.2f"|format(bloco.total_pend) }}</p>
+                </div>
+            </div>
+            <span class="bloco-chevron">&#9660;</span>
+        </div>
+
+        <div class="bloco-body" id="corpo-{{ bloco.id }}">
+            {% if bloco.transacoes %}
+            <div class="table-wrap">
+                <table id="tabela-{{ bloco.id }}">
+                    <thead>
+                        <tr>
+                            <th>Status</th>
+                            <th class="sortable" data-col="1" data-table="{{ bloco.id }}">Descricao<span class="sort-icon"></span></th>
+                            <th class="sortable" data-col="2" data-table="{{ bloco.id }}">Valor<span class="sort-icon"></span></th>
+                            <th class="sortable" data-col="3" data-table="{{ bloco.id }}">Data<span class="sort-icon"></span></th>
+                            <th>Categoria</th>
+                            <th>Obs</th>
+                            <th>Acoes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for t in bloco.transacoes %}
+                    <tr class="{% if t.pago %}pago{% endif %}">
+                        <td>
+                            <form action="/toggle_pago/{{ t.id }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="mes_referencia" value="{{ mes_atual }}">
+                                <button type="submit" class="btn-status {% if t.pago %}pago{% else %}pendente{% endif %}">
+                                    {% if t.pago %}Pago{% else %}Pendente{% endif %}
+                                </button>
+                            </form>
+                        </td>
+                        <td>
+                            <span style="font-weight:600;{% if t.pago %}text-decoration:line-through;opacity:.6;{% endif %}">
+                                {{ t.descricao }}
+                            </span>
+                        </td>
+                        <td data-value="{{ t.valor }}">
+                            <span style="font-family:var(--fonte-disp);font-size:1.1rem;font-weight:800;color:{{ bloco.cor }};">
+                                R$ {{ "%.2f"|format(t.valor) }}
+                            </span>
+                        </td>
+                        <td style="color:var(--cinza-4);font-size:.9rem;">{{ t.data_pagamento or '—' }}</td>
+                        <td><span class="tag tag-cat">{{ t.categoria }}</span></td>
+                        <td style="color:var(--cinza-4);font-size:.875rem;max-width:160px;">
+                            {{ t.observacao or '—' }}
+                        </td>
+                        <td>
+                            <div class="td-acoes">
+                                <a href="/edit_transacao/{{ t.id }}" class="btn btn-ghost btn-sm">Editar</a>
+                                <form action="/delete_transacao/{{ t.id }}" method="POST"
+                                      onsubmit="return confirm('Remover este lancamento?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="mes_referencia" value="{{ mes_atual }}">
+                                    <button type="submit" class="btn btn-verm btn-sm">Remover</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div style="padding:28px 24px;">
+                <p style="color:var(--cinza-4);font-size:.95rem;">Nenhum lancamento. Clique em <strong>Adicionar Gasto</strong> abaixo.</p>
+            </div>
+            {% endif %}
+
+            <div class="bloco-footer">
+                <button type="button" class="btn-add-dashed" id="btn-add-{{ bloco.id }}"
+                        data-nome="{{ bloco.nome }}" onclick="toggleForm({{ bloco.id }})">
+                    + Adicionar Gasto em {{ bloco.nome }}
+                </button>
+            </div>
+
+            <div class="form-inline" id="form-{{ bloco.id }}">
+                <p style="font-family:var(--fonte-disp);font-size:1rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:{{ bloco.cor }};margin-bottom:20px;display:flex;align-items:center;gap:8px;">
+                    <span style="display:block;width:4px;height:18px;background:{{ bloco.cor }};border-radius:2px;"></span>
+                    Novo lancamento em {{ bloco.nome }}
+                </p>
+                <form action="/add_transacao" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="mes_referencia" value="{{ mes_atual }}">
+                    <input type="hidden" name="bloco_id" value="{{ bloco.id }}">
+                    <div class="form-grid-3" style="margin-bottom:16px;">
+                        <div class="form-group">
+                            <label class="form-label">Descricao</label>
+                            <input class="form-input" type="text" name="descricao" placeholder="Ex: Supermercado" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Valor R$</label>
+                            <input class="form-input" type="number" name="valor" step="0.01" min="0.01" placeholder="0,00" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Dia</label>
+                            <input class="form-input" type="number" name="dia_pagamento" min="1" max="31" placeholder="Ex: 15" required>
+                        </div>
+                    </div>
+                    <div class="form-grid-2" style="margin-bottom:16px;">
+                        <div class="form-group">
+                            <label class="form-label">Categoria</label>
+                            <select class="form-select" name="categoria" required>
+                                <option value="" disabled selected>Selecione...</option>
+                                <option value="Alimentacao">Alimentacao</option>
+                                <option value="Moradia">Moradia</option>
+                                <option value="Saude">Saude</option>
+                                <option value="Transporte">Transporte</option>
+                                <option value="Lazer">Lazer</option>
+                                <option value="Educacao">Educacao</option>
+                                <option value="Despesa Fixa">Despesa Fixa</option>
+                                <option value="Outros">Outros</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Observacao (opcional)</label>
+                            <input class="form-input" type="text" name="observacao" placeholder="Ex: Parcela 2 de 6">
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <button type="submit" class="btn btn-laranja" style="flex:1;">Salvar</button>
+                        <button type="button" class="btn btn-ghost" onclick="toggleForm({{ bloco.id }})">Cancelar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    </div>
+
+</div>
+
+<script>
+    const dadosBlocos = [
+        {% for b in blocos %}
+        {nome:"{{ b.nome }}",cor:"{{ b.cor }}",total:{{ b.total }},pago:{{ b.total_pago }},pend:{{ b.total_pend }}}{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+
+    // Grafico rosca
+    const ctxBlocos = document.getElementById('grafico-blocos');
+    if (ctxBlocos && dadosBlocos.some(b => b.total > 0)) {
+        new Chart(ctxBlocos, {
+            type: 'doughnut',
+            data: {
+                labels: dadosBlocos.filter(b=>b.total>0).map(b=>b.nome),
+                datasets: [{ data:dadosBlocos.filter(b=>b.total>0).map(b=>b.total), backgroundColor:dadosBlocos.filter(b=>b.total>0).map(b=>b.cor), borderWidth:3, borderColor:'#fff', hoverOffset:6 }]
+            },
+            options: { responsive:true, maintainAspectRatio:false, cutout:'65%',
+                plugins: { legend:{position:'bottom',labels:{font:{size:12,weight:'600',family:'Barlow'},padding:14,usePointStyle:true}},
+                tooltip:{callbacks:{label:ctx=>` R$ ${ctx.parsed.toFixed(2).replace('.',',')}` }} } }
+        });
+    }
+
+    // Grafico barras
+    const ctxStatus = document.getElementById('grafico-status');
+    if (ctxStatus && dadosBlocos.length > 0) {
+        new Chart(ctxStatus, {
+            type: 'bar',
+            data: { labels:dadosBlocos.map(b=>b.nome),
+                datasets:[
+                    {label:'Pago',    data:dadosBlocos.map(b=>b.pago), backgroundColor:'#1D7A45',borderRadius:6},
+                    {label:'Pendente',data:dadosBlocos.map(b=>b.pend), backgroundColor:'#E8E8E6',borderRadius:6}
+                ]},
+            options: { responsive:true, maintainAspectRatio:false,
+                plugins:{legend:{position:'bottom',labels:{font:{size:12,weight:'600',family:'Barlow'},padding:14}},
+                tooltip:{callbacks:{label:ctx=>` R$ ${ctx.parsed.y.toFixed(2).replace('.',',')}` }}},
+                scales:{x:{grid:{display:false},ticks:{font:{size:12,weight:'600'}}},
+                        y:{grid:{color:'#F0EFED'},ticks:{callback:v=>'R$ '+v,font:{size:11}}}} }
+        });
+    }
+
+    // Accordion
+    function toggleBloco(id) {
+        const card  = document.getElementById('bloco-card-' + id);
+        const corpo = document.getElementById('corpo-' + id);
+        if (card.classList.contains('fechado')) {
+            card.classList.remove('fechado');
+            corpo.style.maxHeight = corpo.scrollHeight + 'px';
+        } else {
+            corpo.style.maxHeight = corpo.scrollHeight + 'px';
+            requestAnimationFrame(() => card.classList.add('fechado'));
+        }
+    }
+
+    function toggleForm(id) {
+        const form  = document.getElementById('form-' + id);
+        const corpo = document.getElementById('corpo-' + id);
+        const card  = document.getElementById('bloco-card-' + id);
+        if (form.classList.contains('aberto')) {
+            form.classList.remove('aberto');
+        } else {
+            if (card.classList.contains('fechado')) toggleBloco(id);
+            form.classList.add('aberto');
+            setTimeout(() => {
+                corpo.style.maxHeight = corpo.scrollHeight + 'px';
+                form.querySelector('input[name="descricao"]').focus();
+            }, 50);
+        }
+    }
+
+    // Ordenacao de tabela
+    document.querySelectorAll('th.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+            const tableId = th.dataset.table;
+            const col     = parseInt(th.dataset.col);
+            const table   = document.getElementById('tabela-' + tableId);
+            const tbody   = table.querySelector('tbody');
+            const rows    = Array.from(tbody.querySelectorAll('tr'));
+            const isAsc   = th.classList.contains('asc');
+
+            // Limpa estados dos outros headers da mesma tabela
+            table.querySelectorAll('th.sortable').forEach(h => h.classList.remove('asc','desc'));
+            th.classList.add(isAsc ? 'desc' : 'asc');
+
+            rows.sort((a, b) => {
+                const cellA = a.cells[col];
+                const cellB = b.cells[col];
+                // Usa data-value se existir (para valores numericos)
+                const valA = cellA.dataset.value !== undefined ? parseFloat(cellA.dataset.value) : cellA.textContent.trim();
+                const valB = cellB.dataset.value !== undefined ? parseFloat(cellB.dataset.value) : cellB.textContent.trim();
+                if (typeof valA === 'number') return isAsc ? valB - valA : valA - valB;
+                return isAsc ? valB.localeCompare(valA, 'pt-BR') : valA.localeCompare(valB, 'pt-BR');
+            });
+
+            rows.forEach(r => tbody.appendChild(r));
+        });
+    });
+
+    // Auto-dismiss flash messages
+    setTimeout(() => {
+        const wrap = document.getElementById('flash-wrap');
+        if (wrap) wrap.style.opacity = '0';
+        setTimeout(() => { if (wrap) wrap.remove(); }, 400);
+    }, 4000);
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.bloco-body').forEach(c => {
+            c.style.maxHeight = c.scrollHeight + 'px';
+        });
+    });
+</script>
+</body>
+</html>
