@@ -237,7 +237,17 @@ def index():
     svc           = TransacaoService(get_token())
     recebivel_svc = RecebivelService(get_token())
     data          = svc.montar_dashboard(get_user_id(), mes_str)
-    data_receb    = recebivel_svc.dados_mes(get_user_id(), mes_str)
+    try:
+        data_receb = recebivel_svc.dados_mes(get_user_id(), mes_str)
+    except RuntimeError as e:
+        logger.error(f"Erro ao buscar recebiveis (tabela pode nao existir): {e}")
+        data_receb = {
+            "recebiveis": [],
+            "total_previsto_receber": 0.0,
+            "total_recebido_mes": 0.0,
+            "total_pendente_receber": 0.0,
+            "qtd_recebiveis": 0,
+        }
 
     return render_template(
         "index.html",
