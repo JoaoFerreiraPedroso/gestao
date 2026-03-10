@@ -333,7 +333,25 @@ def resumo(ano=None):
     svc           = TransacaoService(get_token())
     recebivel_svc = RecebivelService(get_token())
     data          = svc.resumo_anual(get_user_id(), ano)
-    data_receb    = recebivel_svc.resumo_anual(get_user_id(), ano)
+    try:
+        data_receb = recebivel_svc.resumo_anual(get_user_id(), ano)
+    except RuntimeError as e:
+        logger.error(f"Erro ao buscar resumo anual de recebiveis: {e}")
+        data_receb = {
+            "meses_recebiveis": [
+                {
+                    "mes_str": f"{str(num_mes).zfill(2)}/{ano}",
+                    "recebido": 0.0,
+                    "pendente_receber": 0.0,
+                    "previsto_receber": 0.0,
+                    "qtd_recebiveis": 0,
+                }
+                for num_mes in range(1, 13)
+            ],
+            "total_recebido_ano": 0.0,
+            "total_previsto_receber_ano": 0.0,
+            "total_pendente_receber_ano": 0.0,
+        }
 
     for idx, mes in enumerate(data["meses"]):
         receb_mes = data_receb["meses_recebiveis"][idx]
