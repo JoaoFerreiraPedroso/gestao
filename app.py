@@ -10,7 +10,7 @@ from dateutil.relativedelta import relativedelta
 from functools import wraps
 
 import config
-from services import TransacaoService, BlocoService
+from services import TransacaoService, BlocoService, RecebivelService
 from services.transacao_service import formatar_mes
 
 from flask_wtf.csrf import CSRFProtect
@@ -234,16 +234,82 @@ def index():
     except ValueError:
         data_mes = datetime.now()
         mes_str  = data_mes.strftime("%m/%Y")
-    svc  = TransacaoService(get_token())
-    data = svc.montar_dashboard(get_user_id(), mes_str)
+    svc           = TransacaoService(get_token())
+    recebivel_svc = RecebivelService(get_token())
+    data          = svc.montar_dashboard(get_user_id(), mes_str)
+    data_receb    = recebivel_svc.dados_mes(get_user_id(), mes_str)
+
     return render_template(
         "index.html",
         mes_atual      = mes_str,
         mes_atual_nome = formatar_mes(mes_str),
         mes_anterior   = (data_mes - relativedelta(months=1)).strftime("%m/%Y"),
         mes_proximo    = (data_mes + relativedelta(months=1)).strftime("%m/%Y"),
+        saldo_mes      = data_receb["total_recebido_mes"] - data["total_mes"],
         **data,
+        **data_receb,
     )
+
+
+@app.route("/recebiveis/add", methods=["POST"])
+@login_required
+def add_recebivel():
+    f = request.form
+    mes_referencia = f.get("mes_referencia") or get_mes()
+    descricao = (f.get("descricao") or "").strip()
+    empresa = (f.get("empresa") or "").strip()
+
+    try:
+        valor = float(f.get("valor") or 0)
+    except (TypeError, ValueError):
+        flash("Valor a receber invalido.", "info")
+        return redirect(url_for("index", mes=mes_referencia))
+
+    try:
+        RecebivelService(get_token()).adicionar(
+            get_user_id(),
+            mes_referencia,
+            descricao,
+            valor,
+            empresa,
+        )
+        flash("Recebimento adicionado com sucesso.", "sucesso")
+    except ValueError as e:
+        flash(str(e), "info")
+    except RuntimeError as e:
+        logger.error(f"Erro ao adicionar recebivel de {mes_referencia}: {e}")
+        flash("Nao foi possivel adicionar o recebimento.", "info")
+
+    return redirect(url_for("index", mes=mes_referencia))
+
+
+@app.route("/recebiveis/toggle/<id>", methods=["POST"])
+@login_required
+def toggle_recebivel(id):
+    mes_referencia = request.form.get("mes_referencia") or get_mes()
+
+    try:
+        RecebivelService(get_token()).toggle_recebido(id, get_user_id())
+    except RuntimeError as e:
+        logger.error(f"Erro ao atualizar status do recebivel {id}: {e}")
+        flash("Nao foi possivel atualizar o recebimento.", "info")
+
+    return redirect(url_for("index", mes=mes_referencia))
+
+
+@app.route("/recebiveis/delete/<id>", methods=["POST"])
+@login_required
+def delete_recebivel(id):
+    mes_referencia = request.form.get("mes_referencia") or get_mes()
+
+    try:
+        RecebivelService(get_token()).remover(id, get_user_id())
+        flash("Recebimento removido.", "sucesso")
+    except RuntimeError as e:
+        logger.error(f"Erro ao remover recebivel {id}: {e}")
+        flash("Nao foi possivel remover o recebimento.", "info")
+
+    return redirect(url_for("index", mes=mes_referencia))
 
 
 # ── Resumo anual ───────────────────────────────────────────────────────────────
@@ -254,14 +320,26 @@ def index():
 def resumo(ano=None):
     if ano is None:
         ano = datetime.now().year
-    svc  = TransacaoService(get_token())
-    data = svc.resumo_anual(get_user_id(), ano)
+    svc           = TransacaoService(get_token())
+    recebivel_svc = RecebivelService(get_token())
+    data          = svc.resumo_anual(get_user_id(), ano)
+    data_receb    = recebivel_svc.resumo_anual(get_user_id(), ano)
+
+    for idx, mes in enumerate(data["meses"]):
+        receb_mes = data_receb["meses_recebiveis"][idx]
+        mes["recebido_mes"] = receb_mes["recebido"]
+        mes["previsto_receber"] = receb_mes["previsto_receber"]
+        mes["pendente_receber"] = receb_mes["pendente_receber"]
+        mes["saldo_mes"] = receb_mes["recebido"] - mes["total"]
+
     return render_template(
         "resumo.html",
         ano          = ano,
         ano_anterior = ano - 1,
         ano_proximo  = ano + 1,
+        saldo_ano    = data_receb["total_recebido_ano"] - data["total_ano"],
         **data,
+        **data_receb,
     )
 
 

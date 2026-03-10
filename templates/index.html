@@ -67,7 +67,42 @@
         <a href="/?mes={{ mes_proximo }}"  class="btn btn-ghost btn-sm">Proximo Mes &rarr;</a>
     </div>
 
+    <div class="secao" style="margin-bottom:20px;">
+        <h2 class="secao-titulo">Boletos a Receber no Mes</h2>
+        <form action="/recebiveis/add" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mes_referencia" value="{{ mes_atual }}">
+            <div class="form-grid-3" style="margin-bottom:12px;">
+                <div class="form-group">
+                    <label class="form-label">Descricao</label>
+                    <input class="form-input" type="text" name="descricao" placeholder="Ex: Boleto Empresa XPTO" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Empresa (opcional)</label>
+                    <input class="form-input" type="text" name="empresa" placeholder="Ex: Empresa XPTO">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Valor R$</label>
+                    <input class="form-input" type="number" name="valor" step="0.01" min="0.01" placeholder="0,00" required>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-laranja">Adicionar Recebimento</button>
+        </form>
+    </div>
+
     <div class="stats-grid">
+        <div class="stat-card verde">
+            <p class="stat-label">Recebido no Mes</p>
+            <p class="stat-valor">R$ {{ "%.2f"|format(total_recebido_mes) }}</p>
+        </div>
+        <div class="stat-card cinza">
+            <p class="stat-label">Pendente a Receber</p>
+            <p class="stat-valor">R$ {{ "%.2f"|format(total_pendente_receber) }}</p>
+        </div>
+        <div class="stat-card laranja">
+            <p class="stat-label">Total Previsto Receber</p>
+            <p class="stat-valor">R$ {{ "%.2f"|format(total_previsto_receber) }}</p>
+        </div>
         <div class="stat-card laranja">
             <p class="stat-label">Total do Mes</p>
             <p class="stat-valor">R$ {{ "%.2f"|format(total_mes) }}</p>
@@ -79,6 +114,66 @@
         <div class="stat-card cinza">
             <p class="stat-label">Pendente</p>
             <p class="stat-valor">R$ {{ "%.2f"|format(total_pendente) }}</p>
+        </div>
+        <div class="stat-card {% if saldo_mes < 0 %}laranja{% else %}verde{% endif %}">
+            <p class="stat-label">Saldo do Mes</p>
+            <p class="stat-valor">R$ {{ "%.2f"|format(saldo_mes) }}</p>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom:24px;">
+        <div class="card-header">
+            <span class="card-title">Recebimentos &mdash; {{ qtd_recebiveis }} registro(s)</span>
+        </div>
+        <div class="card-body" style="padding:0;">
+            {% if recebiveis %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Status</th>
+                            <th>Descricao</th>
+                            <th>Empresa</th>
+                            <th>Valor</th>
+                            <th>Acoes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for r in recebiveis %}
+                    <tr class="{% if r.recebido %}pago{% endif %}">
+                        <td>
+                            <form action="/recebiveis/toggle/{{ r.id }}" method="POST">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="mes_referencia" value="{{ mes_atual }}">
+                                <button type="submit" class="btn-status {% if r.recebido %}pago{% else %}pendente{% endif %}">
+                                    {% if r.recebido %}Recebido{% else %}Pendente{% endif %}
+                                </button>
+                            </form>
+                        </td>
+                        <td>{{ r.descricao }}</td>
+                        <td>{{ r.empresa or '—' }}</td>
+                        <td>
+                            <span style="font-family:var(--fonte-disp);font-size:1.05rem;font-weight:800;color:var(--verde);">
+                                R$ {{ "%.2f"|format(r.valor) }}
+                            </span>
+                        </td>
+                        <td>
+                            <form action="/recebiveis/delete/{{ r.id }}" method="POST" onsubmit="return confirm('Remover este recebimento?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="mes_referencia" value="{{ mes_atual }}">
+                                <button type="submit" class="btn btn-verm btn-sm">Remover</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div style="padding:20px 24px; color:var(--cinza-4);">
+                Nenhum recebimento cadastrado para este mes.
+            </div>
+            {% endif %}
         </div>
     </div>
 

@@ -53,6 +53,14 @@
             <p class="stat-valor">R$ {{ "%.2f"|format(total_ano) }}</p>
         </div>
         <div class="stat-card verde">
+            <p class="stat-label">Total Recebido no Ano</p>
+            <p class="stat-valor">R$ {{ "%.2f"|format(total_recebido_ano) }}</p>
+        </div>
+        <div class="stat-card {% if saldo_ano < 0 %}laranja{% else %}verde{% endif %}">
+            <p class="stat-label">Saldo do Ano</p>
+            <p class="stat-valor">R$ {{ "%.2f"|format(saldo_ano) }}</p>
+        </div>
+        <div class="stat-card verde">
             <p class="stat-label">Media Mensal</p>
             {% set meses_com_dados = meses | selectattr('tem_dados') | list %}
             <p class="stat-valor">R$ {{ "%.2f"|format(total_ano / (meses_com_dados|length) if meses_com_dados else 0) }}</p>
@@ -63,13 +71,22 @@
         </div>
     </div>
 
-    <!-- Grafico de linha mensal -->
-    <div class="card" style="margin-bottom:28px;">
-        <div class="card-header">
-            <span class="card-title">Evolucao Mensal — {{ ano }}</span>
+    <div class="graficos-grid" style="margin-bottom:28px;">
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">Total Pago por Mes — {{ ano }}</span>
+            </div>
+            <div class="card-body" style="height:300px; position:relative;">
+                <canvas id="grafico-pago-anual"></canvas>
+            </div>
         </div>
-        <div class="card-body" style="height:300px; position:relative;">
-            <canvas id="grafico-anual"></canvas>
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">Saldo do Ano — {{ ano }}</span>
+            </div>
+            <div class="card-body" style="height:300px; position:relative;">
+                <canvas id="grafico-saldo-anual"></canvas>
+            </div>
         </div>
     </div>
 
@@ -84,8 +101,10 @@
                     <tr>
                         <th>Mes</th>
                         <th>Total Gasto</th>
+                        <th>Recebido</th>
                         <th>Pago</th>
                         <th>Pendente</th>
+                        <th>Saldo</th>
                         <th>Lancamentos</th>
                         <th>Acoes</th>
                     </tr>
@@ -104,10 +123,16 @@
                         </span>
                     </td>
                     <td style="color:var(--verde); font-weight:700;">
+                        R$ {{ "%.2f"|format(m.recebido_mes) }}
+                    </td>
+                    <td style="color:var(--verde); font-weight:700;">
                         R$ {{ "%.2f"|format(m.pago) }}
                     </td>
                     <td style="color:var(--cinza-5); font-weight:600;">
                         R$ {{ "%.2f"|format(m.pendente) }}
+                    </td>
+                    <td style="color:{% if m.saldo_mes < 0 %}var(--vermelho){% else %}var(--verde){% endif %}; font-weight:700;">
+                        R$ {{ "%.2f"|format(m.saldo_mes) }}
                     </td>
                     <td>
                         {% if m.tem_dados %}
@@ -126,8 +151,10 @@
                     <tr style="background:var(--cinza-1); font-weight:700;">
                         <td style="padding:16px 20px; font-family:var(--fonte-disp); font-size:1rem; text-transform:uppercase; letter-spacing:.05em;">Total</td>
                         <td style="padding:16px 20px; font-family:var(--fonte-disp); font-size:1.2rem; font-weight:800; color:var(--laranja);">R$ {{ "%.2f"|format(total_ano) }}</td>
+                        <td style="padding:16px 20px; color:var(--verde); font-weight:700;">R$ {{ "%.2f"|format(total_recebido_ano) }}</td>
                         <td style="padding:16px 20px; color:var(--verde); font-weight:700;">R$ {{ "%.2f"|format(meses|sum(attribute='pago')) }}</td>
                         <td style="padding:16px 20px; color:var(--cinza-5);">R$ {{ "%.2f"|format(meses|sum(attribute='pendente')) }}</td>
+                        <td style="padding:16px 20px; color:{% if saldo_ano < 0 %}var(--vermelho){% else %}var(--verde){% endif %};">R$ {{ "%.2f"|format(saldo_ano) }}</td>
                         <td style="padding:16px 20px;">{{ meses|sum(attribute='qtd') }} total</td>
                         <td></td>
                     </tr>
@@ -156,13 +183,13 @@
 <script>
     const meses = [
         {% for m in meses %}
-        { nome:"{{ m.mes_nome[:3] }}", total:{{ m.total }}, pago:{{ m.pago }}, pendente:{{ m.pendente }} }{% if not loop.last %},{% endif %}
+        { nome:"{{ m.mes_nome[:3] }}", total:{{ m.total }}, pago:{{ m.pago }}, pendente:{{ m.pendente }}, recebido:{{ m.recebido_mes }}, saldo:{{ m.saldo_mes }} }{% if not loop.last %},{% endif %}
         {% endfor %}
     ];
 
-    const ctx = document.getElementById('grafico-anual');
-    if (ctx) {
-        new Chart(ctx, {
+    const ctxPago = document.getElementById('grafico-pago-anual');
+    if (ctxPago) {
+        new Chart(ctxPago, {
             type: 'bar',
             data: {
                 labels: meses.map(m => m.nome),
@@ -172,17 +199,10 @@
                         data: meses.map(m => m.pago),
                         backgroundColor: '#1D7A45',
                         borderRadius: 6,
-                        order: 2,
+                        borderSkipped: false,
                     },
                     {
-                        label: 'Pendente',
-                        data: meses.map(m => m.pendente),
-                        backgroundColor: '#FDDDD0',
-                        borderRadius: 6,
-                        order: 2,
-                    },
-                    {
-                        label: 'Total',
+                        label: 'Total Gasto',
                         data: meses.map(m => m.total),
                         type: 'line',
                         borderColor: '#E8500A',
@@ -190,9 +210,8 @@
                         borderWidth: 2.5,
                         pointBackgroundColor: '#E8500A',
                         pointRadius: 5,
-                        fill: true,
+                        fill: false,
                         tension: 0.35,
-                        order: 1,
                     }
                 ]
             },
@@ -214,14 +233,62 @@
                 }
             }
         });
-
-        // Auto-dismiss flash messages
-        setTimeout(() => {
-            const wrap = document.getElementById('flash-wrap');
-            if (wrap) wrap.style.opacity = '0';
-            setTimeout(() => { if (wrap) wrap.remove(); }, 400);
-        }, 4000);
     }
+
+    const ctxSaldo = document.getElementById('grafico-saldo-anual');
+    if (ctxSaldo) {
+        new Chart(ctxSaldo, {
+            type: 'bar',
+            data: {
+                labels: meses.map(m => m.nome),
+                datasets: [
+                    {
+                        label: 'Recebido',
+                        data: meses.map(m => m.recebido),
+                        backgroundColor: '#1D7A45',
+                        borderRadius: 6,
+                        borderSkipped: false,
+                    },
+                    {
+                        label: 'Saldo',
+                        data: meses.map(m => m.saldo),
+                        type: 'line',
+                        borderColor: '#1A1916',
+                        backgroundColor: 'rgba(26,25,22,0.08)',
+                        borderWidth: 2.5,
+                        pointBackgroundColor: '#1A1916',
+                        pointRadius: 5,
+                        fill: false,
+                        tension: 0.35,
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { font: { size:12, weight:'600', family:'Barlow' }, padding:14, usePointStyle:true }
+                    },
+                    tooltip: {
+                        callbacks: { label: ctx => ` R$ ${ctx.parsed.y.toFixed(2).replace('.',',')}` }
+                    }
+                },
+                scales: {
+                    x: { grid: { display:false }, ticks: { font:{size:12, weight:'600'} } },
+                    y: { grid: { color:'#F0EFED' }, ticks: { callback: v => 'R$ '+v, font:{size:11} } }
+                }
+            }
+        });
+    }
+
+    // Auto-dismiss flash messages
+    setTimeout(() => {
+        const wrap = document.getElementById('flash-wrap');
+        if (wrap) wrap.style.opacity = '0';
+        setTimeout(() => { if (wrap) wrap.remove(); }, 400);
+    }, 4000);
 </script>
 
 </body>
