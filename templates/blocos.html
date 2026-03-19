@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blocos — Gestao Politran</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        /* Flash messages */
+        .flash-wrap { position:fixed; top:76px; right:24px; z-index:999; display:flex; flex-direction:column; gap:10px; max-width:380px; }
+        .flash-msg {
+            padding:14px 20px; border-radius:var(--raio); font-size:0.9rem; font-weight:600;
+            box-shadow:var(--sombra-3); display:flex; align-items:center; justify-content:space-between; gap:16px;
+            animation: slideIn .25s ease;
+        }
+        @keyframes slideIn { from{opacity:0;transform:translateX(20px)} to{opacity:1;transform:none} }
+        .flash-msg.sucesso { background:var(--verde); color:white; }
+        .flash-msg.info    { background:var(--laranja); color:white; }
+        .flash-close { background:none; border:none; color:inherit; font-size:1.1rem; cursor:pointer; opacity:.8; padding:0; line-height:1; }
+        .flash-close:hover { opacity:1; }
+    </style>
+</head>
+<body>
+<nav class="navbar">
+    <a href="/" class="brand">Gestao <span>Politran</span></a>
+    <div class="nav-links">
+        <a href="/"             class="nav-link">Lancamentos</a>
+        <a href="/gastos_fixos" class="nav-link">Gastos Fixos</a>
+        <a href="/blocos"       class="nav-link active">Blocos</a>
+        <a href="/resumo"       class="nav-link">Resumo Anual</a>
+    </div>
+    <div class="nav-right">
+        <span class="nav-email">{{ session.get('user_email','') }}</span>
+        <a href="/logout" class="btn-logout">Sair</a>
+    </div>
+</nav>
+
+<div class="container">
+
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Meus <span>Blocos</span></h1>
+            <p class="page-subtitle">Grupos de organizacao que aparecem em todos os meses</p>
+        </div>
+    </div>
+
+    <div class="alert alert-info" style="margin-bottom:28px;">
+        Blocos sao fixos e valem para todos os meses. Crie um bloco para cada area financeira — ex: RH, Casa, Pessoal, Saude.
+    </div>
+
+    <!-- Form de criacao -->
+    <div class="secao">
+        <h2 class="secao-titulo">Criar Novo Bloco</h2>
+        <form action="/blocos/add" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-grid-2" style="margin-bottom:20px;">
+                <div class="form-group">
+                    <label class="form-label">Nome do Bloco</label>
+                    <input class="form-input" type="text" name="nome" placeholder="Ex: RH, Casa, Pessoal..." required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Descricao (opcional)</label>
+                    <input class="form-input" type="text" name="descricao" placeholder="Ex: Salario e beneficios">
+                </div>
+            </div>
+            <div class="form-group" style="margin-bottom:24px;">
+                <label class="form-label">Cor</label>
+                <div class="cores-grid">
+                    {% for cor in cores %}
+                    <label class="cor-opcao">
+                        <input type="radio" name="cor" value="{{ cor.hex }}" {% if loop.first %}checked{% endif %}>
+                        <span class="cor-dot" style="background:{{ cor.hex }};"></span>
+                        {{ cor.nome }}
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            <button type="submit" class="btn btn-laranja">Criar Bloco</button>
+        </form>
+    </div>
+
+    <!-- Lista de blocos -->
+    <div class="page-header" style="margin-top:8px;">
+        <h2 class="page-title" style="font-size:1.3rem;">
+            Blocos Cadastrados
+            {% if blocos %}
+            <span style="font-size:1rem; color:var(--cinza-4); font-weight:400; text-transform:none;">{{ blocos|length }} blocos</span>
+            {% endif %}
+        </h2>
+    </div>
+
+    {% if blocos %}
+    <div class="lista-cards">
+        {% for bloco in blocos %}
+        <div class="item-card">
+            <div class="item-accent" style="background:{{ bloco.cor }};"></div>
+            <div class="item-info">
+                <p class="item-nome">{{ bloco.nome }}</p>
+                {% if bloco.descricao %}
+                <p style="font-size:0.875rem; color:var(--cinza-4); margin-top:3px;">{{ bloco.descricao }}</p>
+                {% endif %}
+            </div>
+            <div class="item-acoes">
+                <a href="/blocos/edit/{{ bloco.id }}" class="btn btn-ghost btn-sm">Editar</a>
+                <form action="/blocos/delete/{{ bloco.id }}" method="POST"
+                      onsubmit="return confirm('Remover o bloco {{ bloco.nome }}?\nOs lancamentos perderao a associacao mas nao serao deletados.')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-verm btn-sm">Remover</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="card">
+        <div class="estado-vazio">
+            <div class="estado-vazio-icon">&#9646;</div>
+            <h3>Nenhum bloco criado ainda</h3>
+            <p>Use o formulario acima para criar seu primeiro bloco.</p>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<!-- Flash messages -->
+{% with msgs = get_flashed_messages(with_categories=true) %}
+{% if msgs %}
+<div class="flash-wrap" id="flash-wrap">
+    {% for cat, msg in msgs %}
+    <div class="flash-msg {{ cat }}">
+        <span>{{ msg }}</span>
+        <button class="flash-close" onclick="this.parentElement.remove()">&#x2715;</button>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+
+<script>
+    // Auto-dismiss flash messages
+    setTimeout(() => {
+        const wrap = document.getElementById('flash-wrap');
+        if (wrap) wrap.style.opacity = '0';
+        setTimeout(() => { if (wrap) wrap.remove(); }, 400);
+    }, 4000);
+</script>
+
+</body>
+</html>

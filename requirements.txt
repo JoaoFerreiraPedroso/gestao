@@ -1,0 +1,8 @@
+flask
+requests
+python-dateutil
+python-dotenv
+gunicorn
+flask-wtf
+flask-limiter
+pytest

@@ -1,0 +1,47 @@
+# Ambiente Virtual
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+
+# Variáveis de ambiente
+.env
+.env.local
+.env.*.local
+
+# Cache
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Arquivos de log
+*.log
+
+# Executáveis acidentais
+*.exe
+
+# Dados de teste
+instance/
+.webassets-cache
+
+# Banco de dados local (se usar)
+*.db
+*.sqlite
+*.sqlite3
